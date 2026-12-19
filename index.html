@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Визуализация серверной — Макет стоек</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #f5f5f7;
+      color: #1d1d1f;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Apple-style frosted glass */
+    .glass {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: saturate(180%) blur(24px);
+      -webkit-backdrop-filter: saturate(180%) blur(24px);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    .btn-3d {
+      transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .btn-3d:active {
+      transform: scale(0.96);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.04);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, 0.18);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Верхняя панель управления (Apple Studio) -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-full px-4 py-2 pointer-events-auto flex items-center gap-3">
+      <div class="w-2.5 h-2.5 rounded-full bg-[#34c759] shadow-[0_0_10px_rgba(52,199,89,0.7)]"></div>
+      <div>
+        <h1 class="text-sm font-semibold tracking-tight text-[#1d1d1f] leading-tight">
+          Server Room Studio
+        </h1>
+        <p class="text-[11px] text-[#6e6e73] hidden sm:block">
+          Ряд из 3 стоек 42U • Плотное размещение • Кабельная архитектура
+        </p>
+      </div>
+      <div class="hidden lg:flex items-center gap-3 pl-3 ml-1 border-l border-black/10 text-xs font-mono-tech">
+        <span class="text-[#1d1d1f] font-medium" id="total-kw">18.4 kW</span>
+        <span class="text-[#6e6e73]" id="total-load">Avg 66%</span>
+      </div>
+    </div>
+
+    <div class="glass rounded-full p-1 pointer-events-auto flex items-center gap-1 flex-wrap">
+      <button id="btn-overview" class="btn-3d px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#0071e3] text-white">
+        Обзор ряда
+      </button>
+      <button id="btn-rack-1" class="btn-3d px-3 py-1.5 rounded-full text-xs font-medium text-[#1d1d1f] hover:bg-black/5">
+        Rack-01
+      </button>
+      <button id="btn-rack-2" class="btn-3d px-3 py-1.5 rounded-full text-xs font-medium text-[#1d1d1f] hover:bg-black/5 flex items-center gap-1.5">
+        <span>Rack-02</span>
+        <span class="w-2 h-2 rounded-full bg-[#ff3b30] animate-ping"></span>
+      </button>
+      <button id="btn-rack-3" class="btn-3d px-3 py-1.5 rounded-full text-xs font-medium text-[#1d1d1f] hover:bg-black/5">
+        Rack-03
+      </button>
+      <div class="w-px h-4 bg-black/10 mx-0.5 hidden sm:block"></div>
+      <button id="btn-flip-side" class="btn-3d px-3 py-1.5 rounded-full text-xs font-medium bg-black/5 text-[#1d1d1f] hover:bg-black/10">
+        Сзади (Кабели)
+      </button>
+      <button id="btn-toggle-tasks" class="btn-3d px-3 py-1.5 rounded-full text-xs font-medium bg-[#0071e3]/12 text-[#0071e3] hover:bg-[#0071e3]/20 flex items-center gap-1.5">
+        <span>Наряды</span>
+        <span id="tasks-badge" class="px-1.5 py-0.2 rounded-full bg-[#0071e3] text-white text-[10px] font-mono-tech">0</span>
+      </button>
+      <button id="btn-toggle-fault" class="btn-3d px-3 py-1.5 rounded-full text-xs font-medium bg-[#ff3b30]/12 text-[#d70015] hover:bg-[#ff3b30]/20">
+        Сбой
+      </button>
+      <button id="btn-toggle-help" class="btn-3d px-3 py-1.5 rounded-full text-xs font-medium bg-black/5 text-[#1d1d1f] hover:bg-black/10 flex items-center gap-1" title="Подсказки и инструкция">
+        <span>?</span>
+        <span class="hidden md:inline">Подсказки</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Модальное окно / карточка подсказок для новичков -->
+  <div id="help-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/25 backdrop-blur-xs">
+    <div class="glass rounded-3xl max-w-md w-full p-5 space-y-3 pointer-events-auto">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-[#0071e3] font-semibold">Быстрый старт</div>
+          <h2 class="text-base font-semibold text-[#1d1d1f]">Как пользоваться 3D-макетом</h2>
+        </div>
+        <button id="btn-close-help" class="btn-3d w-8 h-8 rounded-full bg-black/5 hover:bg-black/10 text-[#1d1d1f] flex items-center justify-center text-sm">
+          ✕
+        </button>
+      </div>
+      <ul class="space-y-2 text-xs text-[#3a3a3c] leading-relaxed">
+        <li><span class="font-semibold text-[#1d1d1f]">1. Осмотр и зум:</span> зажмите ЛКМ для вращения, крутите колёсико для приближения, используйте <span class="font-mono-tech">WASD</span> / стрелки или кнопки внизу справа для подхода.</li>
+        <li><span class="font-semibold text-[#1d1d1f]">2. Инспектор устройства:</span> кликните по любому цветному блоку (RAM, SSD, Compute, Switch, PSU) — откроется температура, RPM, нагрузка, мощность и список портов.</li>
+        <li><span class="font-semibold text-[#1d1d1f]">3. Кабели сзади:</span> нажмите <span class="font-semibold text-[#1d1d1f]">«Сзади (Кабели)»</span>, чтобы увидеть разницу между питанием, оптоволокном (с импульсами), DAC и медью.</li>
+        <li><span class="font-semibold text-[#1d1d1f]">4. Наряды инженеру:</span> откройте <span class="font-semibold text-[#1d1d1f]">«Наряды»</span>, выберите стойку и команду (например, «+2.5 kW» или «добавить fiber») — система проверит лимиты PDU/U и поставит бейдж <span class="font-mono-tech">TASK</span> над стойкой.</li>
+        <li><span class="font-semibold text-[#1d1d1f]">5. Сбой и ремонт:</span> <span class="font-semibold text-[#d70015]">«Сбой»</span> включает/выключает аварию в <span class="font-mono-tech">Rack-02</span>; в инспекторе можно нажать <span class="font-semibold text-[#0071e3]">«Восстановить»</span>.</li>
+      </ul>
+      <div class="pt-1 flex justify-end">
+        <button id="btn-ok-help" class="btn-3d px-4 py-2 rounded-full text-xs font-medium bg-[#0071e3] text-white hover:bg-[#0077ed]">
+          Понятно, поехали
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Панель нарядов / задач для инженера ЦОД -->
+  <aside id="tasks-panel" class="fixed top-20 left-3 bottom-24 z-20 glass rounded-3xl w-[calc(100vw-1.5rem)] sm:w-80 p-4 flex flex-col pointer-events-auto transition-transform duration-300 -translate-x-[120%]">
+    <div class="flex items-start justify-between gap-2 pb-3 border-b border-black/10">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-[#0071e3] font-semibold">Change Management</div>
+        <h2 class="text-base font-semibold text-[#1d1d1f]">Наряды инженеру</h2>
+        <p class="text-[11px] text-[#6e6e73]">Постановка задачи на стойку и проверку лимитов</p>
+      </div>
+      <button id="btn-close-tasks" class="btn-3d w-8 h-8 rounded-full bg-black/5 hover:bg-black/10 text-[#1d1d1f] flex items-center justify-center text-sm">
+        ✕
+      </button>
+    </div>
+
+    <form id="task-form" class="mt-3 space-y-2">
+      <div class="grid grid-cols-2 gap-1.5">
+        <select id="task-rack" class="rounded-xl bg-black/[0.05] px-2.5 py-2 text-xs text-[#1d1d1f] outline-none">
+          <option value="rack-1">Rack-01 (LUX-A1)</option>
+          <option value="rack-2">Rack-02 (LUX-A2)</option>
+          <option value="rack-3">Rack-03 (IAD-B1)</option>
+        </select>
+        <select id="task-type" class="rounded-xl bg-black/[0.05] px-2.5 py-2 text-xs text-[#1d1d1f] outline-none">
+          <option value="power">+ Мощность (kW)</option>
+          <option value="cable">+ Кабель / Порт</option>
+          <option value="replace">Замена сервера</option>
+          <option value="cooling">Охлаждение / Airflow</option>
+        </select>
+      </div>
+      <input id="task-command" type="text" required placeholder="Например: добавить 2x 100G fiber и +2.5 kW" class="w-full rounded-xl bg-black/[0.05] px-3 py-2 text-xs text-[#1d1d1f] placeholder:text-[#6e6e73] outline-none" />
+      <div class="flex items-center gap-1.5">
+        <select id="task-priority" class="rounded-xl bg-black/[0.05] px-2.5 py-2 text-xs text-[#1d1d1f] outline-none">
+          <option value="normal">Обычный</option>
+          <option value="urgent">Срочно</option>
+        </select>
+        <button type="submit" class="btn-3d flex-1 py-2 rounded-xl text-xs font-medium bg-[#0071e3] text-white hover:bg-[#0077ed]">
+          Выдать наряд
+        </button>
+      </div>
+    </form>
+
+    <div id="task-audit-warning" class="hidden mt-2.5 rounded-2xl p-2.5 bg-[#ff9f0a]/14 border border-[#ff9f0a]/35 text-[11px] text-[#7a4900] leading-snug"></div>
+
+    <div class="mt-3 flex-1 overflow-y-auto custom-scroll space-y-2 pr-1" id="tasks-list"></div>
+  </aside>
+
+  <!-- Левая легенда цветов оборудования и типов кабелей -->
+  <aside class="fixed bottom-24 left-3 z-20 glass rounded-3xl p-3.5 w-64 hidden md:block pointer-events-auto">
+    <div class="text-[11px] uppercase tracking-wider text-[#6e6e73] font-semibold mb-2">
+      Оборудование
+    </div>
+    <div class="space-y-1.5 text-xs">
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#34c759]"></span>RAM / Memory</span>
+        <span class="text-[#6e6e73] font-mono-tech text-[10px]">DDR5</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#0071e3]"></span>SSD / NVMe</span>
+        <span class="text-[#6e6e73] font-mono-tech text-[10px]">U.3</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#af52de]"></span>Compute Node</span>
+        <span class="text-[#6e6e73] font-mono-tech text-[10px]">CPU/GPU</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#32ade6]"></span>ToR Switch</span>
+        <span class="text-[#6e6e73] font-mono-tech text-[10px]">100G</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#ff9f0a]"></span>PSU / UPS</span>
+        <span class="text-[#6e6e73] font-mono-tech text-[10px]">PWR</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#ff3b30]"></span>Ошибка</span>
+        <span class="text-[#d70015] font-mono-tech text-[10px] font-semibold">FAULT</span>
+      </div>
+    </div>
+
+    <div class="mt-3 pt-2.5 border-t border-black/10 text-[11px] uppercase tracking-wider text-[#6e6e73] font-semibold mb-1.5">
+      Типы кабелей (сзади)
+    </div>
+    <div class="space-y-1 text-[11px] text-[#3a3a3c]">
+      <div class="flex items-center justify-between"><span>Питание (C19/C20)</span><span class="font-mono-tech text-[10px] text-[#ff9f0a]">Толстый</span></div>
+      <div class="flex items-center justify-between"><span>Оптоволокно (OM4/LC)</span><span class="font-mono-tech text-[10px] text-[#32ade6]">Тонкий+свет</span></div>
+      <div class="flex items-center justify-between"><span>DAC / Twinax 100G</span><span class="font-mono-tech text-[10px] text-[#5e5ce6]">Металл</span></div>
+      <div class="flex items-center justify-between"><span>Медь (Cat6A / Mgmt)</span><span class="font-mono-tech text-[10px] text-[#6e6e73]">Витая</span></div>
+    </div>
+  </aside>
+
+  <!-- Правый инспектор выбранного устройства / стойки -->
+  <aside id="inspector-panel" class="fixed top-20 right-3 bottom-24 z-20 glass rounded-3xl w-[calc(100vw-1.5rem)] sm:w-84 p-4 flex flex-col pointer-events-auto transition-transform duration-300 translate-x-[120%]">
+    <div class="flex items-start justify-between gap-2 pb-3 border-b border-black/10">
+      <div>
+        <div id="insp-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#34c759]/15 text-[#1b7f37]">
+          ONLINE
+        </div>
+        <h2 id="insp-title" class="text-base font-semibold text-[#1d1d1f] mt-1.5">Устройство</h2>
+        <p id="insp-subtitle" class="text-xs text-[#6e6e73] font-mono-tech">Rack-02 • U22-U25</p>
+      </div>
+      <button id="btn-close-inspector" class="btn-3d w-8 h-8 rounded-full bg-black/5 hover:bg-black/10 text-[#1d1d1f] flex items-center justify-center text-sm">
+        ✕
+      </button>
+    </div>
+
+    <div class="mt-3 grid grid-cols-4 gap-1.5 text-center">
+      <div class="bg-black/[0.04] rounded-2xl p-2">
+        <div class="text-[10px] text-[#6e6e73]">Темп.</div>
+        <div id="insp-temp" class="text-xs font-semibold font-mono-tech text-[#1b7f37] mt-0.5">42°C</div>
+      </div>
+      <div class="bg-black/[0.04] rounded-2xl p-2">
+        <div class="text-[10px] text-[#6e6e73]">Кулеры</div>
+        <div id="insp-rpm" class="text-xs font-semibold font-mono-tech text-[#0071e3] mt-0.5">8.4k</div>
+      </div>
+      <div class="bg-black/[0.04] rounded-2xl p-2">
+        <div class="text-[10px] text-[#6e6e73]">Нагрузка</div>
+        <div id="insp-load" class="text-xs font-semibold font-mono-tech text-[#af52de] mt-0.5">64%</div>
+      </div>
+      <div class="bg-black/[0.04] rounded-2xl p-2">
+        <div class="text-[10px] text-[#6e6e73]">Мощн.</div>
+        <div id="insp-power" class="text-xs font-semibold font-mono-tech text-[#1d1d1f] mt-0.5">1.4 kW</div>
+      </div>
+    </div>
+
+    <div id="insp-fault-box" class="hidden mt-3 rounded-2xl p-3 bg-[#ff3b30]/10 border border-[#ff3b30]/30 text-xs text-[#9f0612]">
+      <div class="font-semibold flex items-center gap-1.5">
+        <span>⚠</span> Причина аварии
+      </div>
+      <p id="insp-fault-text" class="mt-1 leading-relaxed"></p>
+    </div>
+
+    <div class="mt-3 flex-1 overflow-y-auto custom-scroll pr-1">
+      <div class="text-[11px] uppercase tracking-wider text-[#6e6e73] font-semibold mb-2">
+        Тыльные порты и кабели
+      </div>
+      <div id="insp-ports" class="space-y-1.5"></div>
+    </div>
+
+    <div class="pt-3 mt-3 border-t border-black/10 flex gap-2">
+      <button id="btn-focus-rear" class="btn-3d flex-1 py-2 rounded-full text-xs font-medium bg-black/5 text-[#1d1d1f] hover:bg-black/10">
+        Показать сзади
+      </button>
+      <button id="btn-repair-unit" class="btn-3d flex-1 py-2 rounded-full text-xs font-medium bg-[#0071e3] text-white hover:bg-[#0077ed]">
+        Восстановить
+      </button>
+    </div>
+  </aside>
+
+  <!-- Нижняя панель навигации -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex items-end justify-between gap-3 pointer-events-none">
+    <div class="glass rounded-full px-4 py-2 pointer-events-auto flex items-center gap-3">
+      <div class="text-[11px] text-[#3a3a3c] leading-snug">
+        <span class="text-[#1d1d1f] font-semibold">Клик по блоку</span> — инспектор
+        <span class="mx-1.5 text-black/20">|</span>
+        <span class="text-[#1d1d1f] font-semibold">WASD / Стрелки</span> — подход
+        <span class="mx-1.5 text-black/20">|</span>
+        <span class="text-[#1d1d1f] font-semibold">ЛКМ</span> — орбита
+        <span class="mx-1.5 text-black/20">|</span>
+        <span class="text-[#1d1d1f] font-semibold">Колесо</span> — зум
+      </div>
+      <div id="toast-msg" class="hidden text-xs px-2.5 py-0.5 rounded-full bg-[#0071e3]/12 text-[#0071e3] font-medium"></div>
+    </div>
+
+    <div class="glass rounded-2xl p-1.5 pointer-events-auto flex items-center gap-1">
+      <button data-move="left" class="move-btn btn-3d w-9 h-9 rounded-xl bg-black/5 hover:bg-black/10 text-[#1d1d1f] font-semibold">←</button>
+      <div class="flex flex-col gap-1">
+        <button data-move="forward" class="move-btn btn-3d w-9 h-9 rounded-xl bg-black/5 hover:bg-black/10 text-[#1d1d1f] font-semibold">↑</button>
+        <button data-move="backward" class="move-btn btn-3d w-9 h-9 rounded-xl bg-black/5 hover:bg-black/10 text-[#1d1d1f] font-semibold">↓</button>
+      </div>
+      <button data-move="right" class="move-btn btn-3d w-9 h-9 rounded-xl bg-black/5 hover:bg-black/10 text-[#1d1d1f] font-semibold">→</button>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- 1. Конфигурация макета серверной (плотный ряд 3 стоек 42U) ---
+      const TYPE_COLORS = {
+        ram: 0x34c759,     // Apple Green — RAM
+        ssd: 0x0071e3,     // Apple Blue — SSD / NVMe
+        compute: 0xaf52de, // Apple Purple — Compute Node
+        switch: 0x32ade6,  // Cyan — ToR Switch
+        psu: 0xff9f0a,     // Amber — PSU / UPS
+        fault: 0xff3b30    // Red — Ошибка
+      };
+
+      // Типы кабелей:
+      // power — толстый силовой кабель питания (C19/C20)
+      // fiber — тонкое оптоволокно (OM4/LC) с пульсирующим сигналом
+      // dac   — металлический экранированный кабель DAC/Twinax
+      // copper — витая пара / управление (Cat6A/IPMI)
+      const CABLE_SPECS = {
+        power:  { label: 'Питание C19',   radius: 0.042, color: 0xff9f0a, roughness: 0.65, metalness: 0.1,  pulse: false },
+        fiber:  { label: 'Оптоволокно',   radius: 0.017, color: 0x32ade6, roughness: 0.2,  metalness: 0.15, pulse: true  },
+        dac:    { label: 'DAC 100G',      radius: 0.029, color: 0x5e5ce6, roughness: 0.3,  metalness: 0.75, pulse: false },
+        copper: { label: 'Медь Cat6A',    radius: 0.021, color: 0x64748b, roughness: 0.55, metalness: 0.25, pulse: false }
+      };
+
+      // Стойки стоят вплотную друг к другу (шаг по X равен ширине стойки RACK_WIDTH = 1.65)
+      const RACK_HEIGHT = 4.2;
+      const RACK_WIDTH = 1.65;
+      const RACK_DEPTH = 1.45;
+      const U_STEP = RACK_HEIGHT / 42;
+
+      const RACKS_CONFIG = [
+        {
+          id: 'rack-1',
+          name: 'Rack-01 (LUX-A1)',
+          zone: 'Compute & Memory',
+          pduLimitKw: 12.0,
+          maxPortsPerUnit: 8,
+          x: -RACK_WIDTH,
+          units: [
+            { id: 'r1-u1', type: 'switch', name: 'Core Switch 100GbE', uStart: 38, uHeight: 2, temp: 39, rpm: 7200, load: 54, powerKw: 0.9, ports: [
+              { name: 'QSFP28-1', kind: 'dac', target: 'Spine-A', connected: true },
+              { name: 'QSFP28-2', kind: 'fiber', target: 'Rack-02 Leaf', connected: true },
+              { name: 'QSFP28-3', kind: 'fiber', target: 'Rack-03 Leaf', connected: true },
+              { name: 'SFP28-4', kind: 'copper', target: 'Mgmt Core', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A1', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B1', connected: true }
+            ]},
+            { id: 'r1-u2', type: 'compute', name: 'Blade Node 01', uStart: 31, uHeight: 4, temp: 54, rpm: 9800, load: 78, powerKw: 3.2, ports: [
+              { name: 'NIC-0', kind: 'fiber', target: 'Core Switch', connected: true },
+              { name: 'NIC-1', kind: 'fiber', target: 'Storage VLAN', connected: true },
+              { name: 'IPMI', kind: 'copper', target: 'Out-of-Band', connected: true },
+              { name: 'PSU-1', kind: 'power', target: 'PDU-A1', connected: true },
+              { name: 'PSU-2', kind: 'power', target: 'PDU-B1', connected: true }
+            ]},
+            { id: 'r1-u3', type: 'ram', name: 'DDR5 Bank A', uStart: 24, uHeight: 3, temp: 41, rpm: 8100, load: 67, powerKw: 0.7, ports: [
+              { name: 'Bus-A', kind: 'dac', target: 'Blade Node 01', connected: true },
+              { name: 'Telemetry', kind: 'copper', target: 'BMC-01', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A1', connected: true }
+            ]},
+            { id: 'r1-u4', type: 'ssd', name: 'NVMe All-Flash', uStart: 16, uHeight: 4, temp: 37, rpm: 6900, load: 45, powerKw: 1.1, ports: [
+              { name: 'SAS-A', kind: 'dac', target: 'HBA-0', connected: true },
+              { name: 'SAS-B', kind: 'dac', target: 'HBA-1', connected: true },
+              { name: 'Optic-0', kind: 'fiber', target: 'SAN Fabric', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A1', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B1', connected: true }
+            ]},
+            { id: 'r1-u5', type: 'ram', name: 'DDR5 Bank B', uStart: 10, uHeight: 3, temp: 43, rpm: 8300, load: 71, powerKw: 0.7, ports: [
+              { name: 'Bus-B', kind: 'dac', target: 'Blade Node 01', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B1', connected: true }
+            ]},
+            { id: 'r1-u6', type: 'psu', name: 'Redundant PSU', uStart: 2, uHeight: 3, temp: 36, rpm: 5400, load: 58, powerKw: 1.2, ports: [
+              { name: 'AC-1', kind: 'power', target: 'Mains A', connected: true },
+              { name: 'AC-2', kind: 'power', target: 'Mains B', connected: true },
+              { name: 'SNMP', kind: 'copper', target: 'DCIM Bus', connected: true }
+            ]}
+          ]
+        },
+        {
+          id: 'rack-2',
+          name: 'Rack-02 (LUX-A2)',
+          zone: 'AI Compute (FAULT)',
+          pduLimitKw: 12.0,
+          maxPortsPerUnit: 8,
+          x: 0,
+          units: [
+            { id: 'r2-u1', type: 'switch', name: 'Spine Leaf 100G', uStart: 38, uHeight: 2, temp: 44, rpm: 8600, load: 81, powerKw: 1.1, ports: [
+              { name: 'QSFP-1', kind: 'fiber', target: 'Rack-01 Core', connected: true },
+              { name: 'QSFP-2', kind: 'fiber', target: 'Rack-03 Core', connected: true },
+              { name: 'DAC-1', kind: 'dac', target: 'GPU Fabric', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A2', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B2', connected: true }
+            ]},
+            { id: 'r2-u2', type: 'compute', name: 'GPU Node 04', uStart: 30, uHeight: 4, temp: 62, rpm: 11200, load: 89, powerKw: 4.1, ports: [
+              { name: 'IB-0', kind: 'fiber', target: 'Fabric-A', connected: true },
+              { name: 'IB-1', kind: 'fiber', target: 'Fabric-B', connected: true },
+              { name: 'IB-2', kind: 'dac', target: 'NVLink Bridge', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A2', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B2', connected: true }
+            ]},
+            { id: 'r2-u3', type: 'ram', name: 'ECC RAM Tray #2', uStart: 22, uHeight: 3, temp: 88, rpm: 0, load: 0, powerKw: 0.2, fault: true,
+              faultReason: 'Перегрев модуля ECC RAM (88°C), остановка кулера зоны B и потеря резервного питания.',
+              ports: [
+                { name: 'Bus-A', kind: 'dac', target: 'CRC Error', connected: true },
+                { name: 'Optic-E', kind: 'fiber', target: 'Degraded', connected: true },
+                { name: 'PWR-AUX', kind: 'power', target: 'Отключён', connected: false },
+                { name: 'Mgmt', kind: 'copper', target: 'Alert Trap', connected: true }
+              ]
+            },
+            { id: 'r2-u4', type: 'ssd', name: 'NVMe RAID Pool', uStart: 15, uHeight: 4, temp: 40, rpm: 7400, load: 61, powerKw: 1.0, ports: [
+              { name: 'NVMe-0', kind: 'dac', target: 'Controller 0', connected: true },
+              { name: 'NVMe-1', kind: 'fiber', target: 'Replication', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A2', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B2', connected: true }
+            ]},
+            { id: 'r2-u5', type: 'ram', name: 'DDR5 Cache', uStart: 9, uHeight: 3, temp: 45, rpm: 8500, load: 69, powerKw: 0.8, ports: [
+              { name: 'Bus-C', kind: 'dac', target: 'GPU Node 04', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B2', connected: true }
+            ]},
+            { id: 'r2-u6', type: 'psu', name: 'Dual PSU 3000W', uStart: 2, uHeight: 3, temp: 38, rpm: 6000, load: 66, powerKw: 1.4, ports: [
+              { name: 'AC-1', kind: 'power', target: 'Mains A', connected: true },
+              { name: 'AC-2', kind: 'power', target: 'Mains B', connected: true },
+              { name: 'Ctrl', kind: 'copper', target: 'UPS Bus', connected: true }
+            ]}
+          ]
+        },
+        {
+          id: 'rack-3',
+          name: 'Rack-03 (IAD-B1)',
+          zone: 'Storage & Backup',
+          pduLimitKw: 12.0,
+          maxPortsPerUnit: 8,
+          x: RACK_WIDTH,
+          units: [
+            { id: 'r3-u1', type: 'switch', name: 'Storage Switch 40G', uStart: 38, uHeight: 2, temp: 38, rpm: 6800, load: 42, powerKw: 0.7, ports: [
+              { name: 'QSFP-1', kind: 'dac', target: 'Rack-02 Leaf', connected: true },
+              { name: 'Fiber-1', kind: 'fiber', target: 'Backup WAN', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A3', connected: true }
+            ]},
+            { id: 'r3-u2', type: 'ssd', name: 'Archive Array A', uStart: 29, uHeight: 5, temp: 35, rpm: 6200, load: 34, powerKw: 1.3, ports: [
+              { name: 'SAS-A', kind: 'dac', target: 'HBA-0', connected: true },
+              { name: 'SAS-B', kind: 'dac', target: 'HBA-1', connected: true },
+              { name: 'Mgmt', kind: 'copper', target: 'IPMI', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A3', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B3', connected: true }
+            ]},
+            { id: 'r3-u3', type: 'compute', name: 'Backup Node', uStart: 21, uHeight: 4, temp: 48, rpm: 8900, load: 57, powerKw: 1.8, ports: [
+              { name: 'SFP-1', kind: 'fiber', target: 'Storage Switch', connected: true },
+              { name: 'Mgmt', kind: 'copper', target: 'Admin VLAN', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A3', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B3', connected: true }
+            ]},
+            { id: 'r3-u4', type: 'ram', name: 'ZFS ARC Cache', uStart: 14, uHeight: 3, temp: 40, rpm: 7700, load: 63, powerKw: 0.6, ports: [
+              { name: 'Bus-Z', kind: 'dac', target: 'Backup Node', connected: true },
+              { name: 'PWR-B', kind: 'power', target: 'PDU-B3', connected: true }
+            ]},
+            { id: 'r3-u5', type: 'ssd', name: 'NVMe Write Log', uStart: 8, uHeight: 3, temp: 36, rpm: 6500, load: 29, powerKw: 0.5, ports: [
+              { name: 'NVMe-L', kind: 'fiber', target: 'Backup Node', connected: true },
+              { name: 'PWR-A', kind: 'power', target: 'PDU-A3', connected: true }
+            ]},
+            { id: 'r3-u6', type: 'psu', name: 'UPS / PDU Module', uStart: 2, uHeight: 3, temp: 34, rpm: 5100, load: 49, powerKw: 0.9, ports: [
+              { name: 'AC-1', kind: 'power', target: 'Mains A', connected: true },
+              { name: 'AC-2', kind: 'power', target: 'Mains B', connected: true }
+            ]}
+          ]
+        }
+      ];
+
+      // --- 2. Инициализация сцены (Apple Light Studio) ---
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xf5f5f7);
+      scene.fog = new THREE.FogExp2(0xf5f5f7, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 3.0, 9.6);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Студийный свет
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
+      scene.add(ambientLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
+      keyLight.position.set(6, 12, 9);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      scene.add(keyLight);
+
+      const rearLight = new THREE.PointLight(0x32ade6, 0.85, 16);
+      rearLight.position.set(0, 3.2, -3.6);
+      scene.add(rearLight);
+
+      const faultGlowLight = new THREE.PointLight(0xff3b30, 2.2, 5.5);
+      faultGlowLight.position.set(0, 2.1, 0.5);
+      scene.add(faultGlowLight);
+
+      // Светлый студийный пол
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(36, 28),
+        new THREE.MeshStandardMaterial({ color: 0xebebf0, roughness: 0.82, metalness: 0.05 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const gridHelper = new THREE.GridHelper(28, 28, 0xd1d1d6, 0xe5e5ea);
+      gridHelper.position.y = 0.01;
+      scene.add(gridHelper);
+
+      function createLabelSprite(text, bgColor, textColor) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = bgColor;
+        ctx.beginPath();
+        ctx.roundRect(8, 8, 240, 48, 14);
+        ctx.fill();
+        ctx.fillStyle = textColor;
+        ctx.font = '600 25px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 128, 33);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+        sprite.scale.set(1.12, 0.28, 1);
+        return sprite;
+      }
+
+      // --- 3. Построение плотного ряда стоек и разных кабелей ---
+      const unitMeshes = [];
+      const fans = [];
+      const faultMeshes = [];
+      const fiberPulses = [];
+      const rackTaskMarkers = new Map();
+      const workOrders = [];
+
+      function getRackPowerKw(rackCfg) {
+        return rackCfg.units.reduce((sum, u) => sum + (u.powerKw || 0), 0);
+      }
+
+      function getRackFreeU(rackCfg) {
+        const used = rackCfg.units.reduce((sum, u) => sum + (u.uHeight || 0), 0);
+        return Math.max(0, 42 - used);
+      }
+
+      function updateSummaryMetrics() {
+        let totalKw = 0;
+        let totalLoad = 0;
+        let count = 0;
+        RACKS_CONFIG.forEach((r) => {
+          r.units.forEach((u) => {
+            totalKw += u.powerKw || 0;
+            totalLoad += u.load || 0;
+            count += 1;
+          });
+        });
+        const avgLoad = count ? Math.round(totalLoad / count) : 0;
+        document.getElementById('total-kw').textContent = `${totalKw.toFixed(1)} kW`;
+        document.getElementById('total-load').textContent = `Avg ${avgLoad}%`;
+      }
+
+      function updateRackTaskVisuals() {
+        document.getElementById('tasks-badge').textContent = String(workOrders.filter((t) => !t.done).length);
+        RACKS_CONFIG.forEach((rack) => {
+          const marker = rackTaskMarkers.get(rack.id);
+          if (!marker) return;
+          const active = workOrders.filter((t) => t.rackId === rack.id && !t.done);
+          marker.visible = active.length > 0;
+        });
+      }
+
+      function auditRackForOrder(rack, type, commandText) {
+        const warnings = [];
+        const currentKw = getRackPowerKw(rack);
+        const freeU = getRackFreeU(rack);
+        const hasFault = rack.units.some((u) => u.fault);
+
+        if (type === 'power' && currentKw + 2.0 > rack.pduLimitKw) {
+          warnings.push(`Лимит PDU ${rack.pduLimitKw} kW (сейчас ${currentKw.toFixed(1)} kW) — нужен апгрейд фидера A/B.`);
+        }
+        if (type === 'replace' && freeU < 2) {
+          warnings.push(`Мало свободных юнитов (${freeU}U) — согласуйте демонтаж старого узла или hot-swap.`);
+        }
+        if (type === 'cable') {
+          warnings.push('Проверьте запас длины кабеля (slack) и свободные порты на ToR-свитче / патч-панели.');
+        }
+        if (type === 'cooling' || hasFault) {
+          warnings.push('В стойке есть активный перегрев/сбой — сначала восстановите airflow и резервное питание.');
+        }
+        if (/gpu|ai|4090|h100/i.test(commandText)) {
+          warnings.push('Высокая плотность тепла: проверьте дельту ΔT и заглушки blanking panels.');
+        }
+        return warnings;
+      }
+
+      function renderTasksList() {
+        const listEl = document.getElementById('tasks-list');
+        listEl.innerHTML = '';
+        if (!workOrders.length) {
+          listEl.innerHTML = '<div class="text-xs text-[#6e6e73] bg-black/[0.03] rounded-2xl p-3">Нарядов пока нет. Выберите стойку и поставьте задачу инженеру.</div>';
+          return;
+        }
+        workOrders.slice().reverse().forEach((task) => {
+          const rack = RACKS_CONFIG.find((r) => r.id === task.rackId);
+          const card = document.createElement('div');
+          card.className = `rounded-2xl p-3 border text-xs ${task.done ? 'bg-black/[0.02] border-black/5 opacity-60' : 'bg-white/80 border-black/10'}`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono-tech font-semibold text-[#1d1d1f]">${rack ? rack.name : task.rackId}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${task.priority === 'urgent' ? 'bg-[#ff3b30]/15 text-[#d70015]' : 'bg-[#0071e3]/12 text-[#0071e3]'}">${task.actionLabel}</span>
+            </div>
+            <div class="mt-1.5 text-[#1d1d1f] font-medium">${task.command}</div>
+            ${task.warnings.length ? `<div class="mt-1.5 text-[10px] text-[#7a4900] bg-[#ff9f0a]/12 rounded-xl p-2">${task.warnings.join(' ')}</div>` : ''}
+            <div class="mt-2 flex items-center justify-between gap-2">
+              <button data-focus-rack="${task.rackId}" class="text-[11px] text-[#0071e3] font-medium hover:underline">Открыть стойку</button>
+              <button data-toggle-done="${task.id}" class="px-2.5 py-1 rounded-full text-[10px] font-medium ${task.done ? 'bg-black/10 text-[#1d1d1f]' : 'bg-[#34c759]/15 text-[#1b7f37]'}">${task.done ? 'Вернуть' : 'Выполнено'}</button>
+            </div>
+          `;
+          listEl.appendChild(card);
+        });
+
+        listEl.querySelectorAll('[data-focus-rack]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = RACKS_CONFIG.findIndex((r) => r.id === btn.dataset.focusRack);
+            if (idx >= 0) focusRack(idx, false);
+          });
+        });
+
+        listEl.querySelectorAll('[data-toggle-done]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = workOrders.find((t) => t.id === btn.dataset.toggleDone);
+            if (item) {
+              item.done = !item.done;
+              renderTasksList();
+              updateRackTaskVisuals();
+            }
+          });
+        });
+      }
+
+      function buildRoom() {
+        RACKS_CONFIG.forEach((rackCfg) => {
+          const rackGroup = new THREE.Group();
+          rackGroup.position.set(rackCfg.x, 0, 0);
+
+          // Анодированный алюминиевый/графитовый каркас в стиле Apple
+          const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c2c2e, metalness: 0.72, roughness: 0.28 });
+          const postGeo = new THREE.BoxGeometry(0.075, RACK_HEIGHT, 0.075);
+          [
+            [-RACK_WIDTH / 2 + 0.04, -RACK_DEPTH / 2 + 0.04],
+            [RACK_WIDTH / 2 - 0.04, -RACK_DEPTH / 2 + 0.04],
+            [-RACK_WIDTH / 2 + 0.04, RACK_DEPTH / 2 - 0.04],
+            [RACK_WIDTH / 2 - 0.04, RACK_DEPTH / 2 - 0.04]
+          ].forEach(([px, pz]) => {
+            const post = new THREE.Mesh(postGeo, frameMat);
+            post.position.set(px, RACK_HEIGHT / 2, pz);
+            post.castShadow = true;
+            rackGroup.add(post);
+          });
+
+          const capGeo = new THREE.BoxGeometry(RACK_WIDTH, 0.11, RACK_DEPTH);
+          const topCap = new THREE.Mesh(capGeo, frameMat);
+          topCap.position.y = RACK_HEIGHT + 0.055;
+          rackGroup.add(topCap);
+
+          const baseCap = new THREE.Mesh(capGeo, frameMat);
+          baseCap.position.y = 0.055;
+          rackGroup.add(baseCap);
+
+          const hasFault = rackCfg.units.some((u) => u.fault);
+          const rackLabel = createLabelSprite(
+            rackCfg.name.split(' ')[0],
+            hasFault ? 'rgba(255,59,48,0.92)' : 'rgba(29,29,31,0.88)',
+            '#ffffff'
+          );
+          rackLabel.position.set(0, RACK_HEIGHT + 0.42, 0);
+          rackGroup.add(rackLabel);
+
+          const taskMarker = createLabelSprite('TASK', 'rgba(0,113,227,0.95)', '#ffffff');
+          taskMarker.scale.set(0.62, 0.2, 1);
+          taskMarker.position.set(0, RACK_HEIGHT + 0.72, 0);
+          taskMarker.visible = false;
+          rackGroup.add(taskMarker);
+          rackTaskMarkers.set(rackCfg.id, taskMarker);
+
+          rackCfg.units.forEach((unit) => {
+            const h = unit.uHeight * U_STEP * 0.88;
+            const y = (unit.uStart + unit.uHeight / 2) * U_STEP;
+            const colorHex = unit.fault ? TYPE_COLORS.fault : TYPE_COLORS[unit.type];
+
+            const unitMat = new THREE.MeshStandardMaterial({
+              color: colorHex,
+              roughness: 0.28,
+              metalness: 0.32,
+              emissive: unit.fault ? 0xff3b30 : colorHex,
+              emissiveIntensity: unit.fault ? 0.55 : 0.08
+            });
+
+            const unitMesh = new THREE.Mesh(
+              new THREE.BoxGeometry(RACK_WIDTH - 0.16, h, RACK_DEPTH - 0.22),
+              unitMat
+            );
+            unitMesh.position.set(0, y, 0);
+            unitMesh.castShadow = true;
+            unitMesh.receiveShadow = true;
+            unitMesh.userData = { unit, rackCfg };
+            rackGroup.add(unitMesh);
+            unitMeshes.push(unitMesh);
+
+            if (unit.fault) {
+              faultMeshes.push({ mesh: unitMesh, unit });
+            }
+
+            // Вентиляторы на передней панели
+            for (let f = 0; f < 2; f++) {
+              const fanPivot = new THREE.Group();
+              fanPivot.position.set(f === 0 ? -0.35 : 0.35, y, RACK_DEPTH / 2 - 0.08);
+              const bladeMat = new THREE.MeshBasicMaterial({ color: unit.fault ? 0xffe5e5 : 0xffffff });
+              for (let b = 0; b < 3; b++) {
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.032, 0.02), bladeMat);
+                blade.rotation.z = (b * Math.PI * 2) / 3;
+                fanPivot.add(blade);
+              }
+              rackGroup.add(fanPivot);
+              fans.push({ pivot: fanPivot, unit });
+            }
+
+            // Спрайт температуры + нагрузки
+            const tempSprite = createLabelSprite(
+              `${unit.temp}°C • ${unit.load}%`,
+              unit.fault ? 'rgba(255,59,48,0.92)' : 'rgba(255,255,255,0.92)',
+              unit.fault ? '#ffffff' : '#1d1d1f'
+            );
+            tempSprite.scale.set(0.76, 0.18, 1);
+            tempSprite.position.set(0, y, RACK_DEPTH / 2 + 0.03);
+            rackGroup.add(tempSprite);
+
+            // Тыльные порты и визуально разные кабели
+            const rearZ = -RACK_DEPTH / 2 + 0.04;
+            const totalPorts = unit.ports.length;
+            unit.ports.forEach((port, idx) => {
+              const spec = CABLE_SPECS[port.kind] || CABLE_SPECS.copper;
+              const span = Math.min(1.22, Math.max(0.5, (totalPorts - 1) * 0.24));
+              const px = totalPorts === 1 ? 0 : -span / 2 + (idx / (totalPorts - 1)) * span;
+
+              const portMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.12, 0.085, 0.08),
+                new THREE.MeshStandardMaterial({
+                  color: port.connected ? (unit.fault ? 0xff3b30 : spec.color) : 0x8e8e93,
+                  roughness: 0.35
+                })
+              );
+              portMesh.position.set(px, y, rearZ);
+              rackGroup.add(portMesh);
+
+              if (port.connected) {
+                const curve = new THREE.CatmullRomCurve3([
+                  new THREE.Vector3(px, y, rearZ - 0.04),
+                  new THREE.Vector3(px * 1.12, y - 0.28 - (idx % 3) * 0.09, rearZ - 0.38 - (idx % 2) * 0.12),
+                  new THREE.Vector3(px * 0.72, 0.12, rearZ - 0.54)
+                ]);
+
+                const tubeGeo = new THREE.TubeGeometry(curve, 16, spec.radius, 8, false);
+                const tubeMat = new THREE.MeshStandardMaterial({
+                  color: unit.fault && port.kind === 'power' ? 0xff3b30 : spec.color,
+                  roughness: spec.roughness,
+                  metalness: spec.metalness
+                });
+                rackGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+
+                // Для оптоволокна добавляем светящийся импульс трафика
+                if (spec.pulse) {
+                  const pulseMesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(spec.radius * 1.75, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: 0x5ac8fa })
+                  );
+                  rackGroup.add(pulseMesh);
+                  fiberPulses.push({ mesh: pulseMesh, curve, offset: (idx * 0.27) % 1, unit });
+                }
+              }
+            });
+          });
+
+          scene.add(rackGroup);
+        });
+      }
+
+      buildRoom();
+      updateSummaryMetrics();
+
+      // --- 4. Управление камерой ---
+      let isDragging = false;
+      let prevPointer = { x: 0, y: 0 };
+      let spherical = { radius: 10.6, theta: 0, phi: 1.26 };
+      let targetPos = new THREE.Vector3(0, 2.0, 0);
+      let desiredTarget = new THREE.Vector3(0, 2.0, 0);
+      let desiredSpherical = { radius: 10.6, theta: 0, phi: 1.26 };
+
+      function syncCameraInstant() {
+        const sinPhi = Math.sin(spherical.phi);
+        camera.position.set(
+          targetPos.x + spherical.radius * sinPhi * Math.sin(spherical.theta),
+          targetPos.y + spherical.radius * Math.cos(spherical.phi),
+          targetPos.z + spherical.radius * sinPhi * Math.cos(spherical.theta)
+        );
+        camera.lookAt(targetPos);
+      }
+
+      function focusOverview() {
+        desiredTarget.set(0, 2.0, 0);
+        desiredSpherical = { radius: 10.6, theta: 0, phi: 1.26 };
+        showToast('Обзор ряда стоек');
+      }
+
+      function focusRack(index, rear = false) {
+        const rack = RACKS_CONFIG[index];
+        if (!rack) return;
+        desiredTarget.set(rack.x, 2.1, 0);
+        desiredSpherical = {
+          radius: 4.2,
+          theta: rear ? Math.PI : 0.14,
+          phi: 1.38
+        };
+        showToast(`${rack.name} • ${rear ? 'Кабели сзади' : 'Фронт'}`);
+      }
+
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        desiredSpherical.theta -= dx * 0.007;
+        desiredSpherical.phi = Math.max(0.35, Math.min(Math.PI / 2 - 0.05, desiredSpherical.phi - dy * 0.006));
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(unitMeshes, false);
+        if (hits.length > 0) {
+          const { unit, rackCfg } = hits[0].object.userData;
+          selectedUnit = unit;
+          selectedRack = rackCfg;
+          openInspector(unit, rackCfg);
+          desiredTarget.set(rackCfg.x, (unit.uStart + unit.uHeight / 2) * U_STEP, 0);
+          desiredSpherical.radius = 3.5;
+        }
+      });
+
+      renderer.domElement.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        desiredSpherical.radius = Math.max(2.2, Math.min(18, desiredSpherical.radius + e.deltaY * 0.006));
+      }, { passive: false });
+
+      const keysPressed = new Set();
+      window.addEventListener('keydown', (e) => keysPressed.add(e.key.toLowerCase()));
+      window.addEventListener('keyup', (e) => keysPressed.delete(e.key.toLowerCase()));
+
+      const moveState = { forward: false, backward: false, left: false, right: false };
+      document.querySelectorAll('.move-btn').forEach((btn) => {
+        const dir = btn.dataset.move;
+        const start = () => { moveState[dir] = true; };
+        const end = () => { moveState[dir] = false; };
+        btn.addEventListener('pointerdown', start);
+        btn.addEventListener('pointerup', end);
+        btn.addEventListener('pointerleave', end);
+        btn.addEventListener('pointercancel', end);
+      });
+
+      // --- 5. Инспектор ---
+      let selectedUnit = null;
+      let selectedRack = null;
+      const inspector = document.getElementById('inspector-panel');
+
+      function openInspector(unit, rackCfg) {
+        inspector.classList.remove('translate-x-[120%]');
+        document.getElementById('insp-title').textContent = unit.name;
+        document.getElementById('insp-subtitle').textContent = `${rackCfg.name} • U${unit.uStart}-U${unit.uStart + unit.uHeight}`;
+
+        const badge = document.getElementById('insp-badge');
+        const faultBox = document.getElementById('insp-fault-box');
+        const tempEl = document.getElementById('insp-temp');
+
+        if (unit.fault) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#ff3b30]/15 text-[#d70015]';
+          badge.textContent = 'FAULT';
+          faultBox.classList.remove('hidden');
+          document.getElementById('insp-fault-text').textContent = unit.faultReason || 'Ошибка модуля.';
+          tempEl.className = 'text-xs font-semibold font-mono-tech text-[#d70015] mt-0.5';
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#34c759]/15 text-[#1b7f37]';
+          badge.textContent = 'ONLINE';
+          faultBox.classList.add('hidden');
+          tempEl.className = 'text-xs font-semibold font-mono-tech text-[#1b7f37] mt-0.5';
+        }
+
+        tempEl.textContent = `${unit.temp}°C`;
+        document.getElementById('insp-rpm').textContent = `${(unit.rpm / 1000).toFixed(1)}k`;
+        document.getElementById('insp-load').textContent = `${unit.load}%`;
+        document.getElementById('insp-power').textContent = `${(unit.powerKw || 0).toFixed(1)} kW`;
+
+        const portsContainer = document.getElementById('insp-ports');
+        portsContainer.innerHTML = '';
+        unit.ports.forEach((p) => {
+          const spec = CABLE_SPECS[p.kind] || CABLE_SPECS.copper;
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between bg-black/[0.04] rounded-2xl px-3 py-2 text-xs';
+          row.innerHTML = `
+            <div>
+              <div class="font-mono-tech font-semibold text-[#1d1d1f]">${p.name}</div>
+              <div class="text-[11px] text-[#6e6e73]">${p.target}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono-tech ${
+              p.connected
+                ? (unit.fault && p.kind === 'power' ? 'bg-[#ff3b30]/15 text-[#d70015]' : 'bg-[#0071e3]/12 text-[#0071e3]')
+                : 'bg-black/10 text-[#6e6e73]'
+            }">${spec.label}</span>
+          `;
+          portsContainer.appendChild(row);
+        });
+      }
+
+      document.getElementById('btn-close-inspector').addEventListener('click', () => {
+        inspector.classList.add('translate-x-[120%]');
+      });
+
+      const tasksPanel = document.getElementById('tasks-panel');
+      document.getElementById('btn-toggle-tasks').addEventListener('click', () => {
+        tasksPanel.classList.toggle('-translate-x-[120%]');
+      });
+      document.getElementById('btn-close-tasks').addEventListener('click', () => {
+        tasksPanel.classList.add('-translate-x-[120%]');
+      });
+
+      // Подсказки (модальное окно + первый показ на сессию)
+      const helpModal = document.getElementById('help-modal');
+      function openHelp() {
+        helpModal.classList.remove('hidden');
+        helpModal.classList.add('flex');
+      }
+      function closeHelp() {
+        helpModal.classList.add('hidden');
+        helpModal.classList.remove('flex');
+      }
+      document.getElementById('btn-toggle-help').addEventListener('click', openHelp);
+      document.getElementById('btn-close-help').addEventListener('click', closeHelp);
+      document.getElementById('btn-ok-help').addEventListener('click', closeHelp);
+      helpModal.addEventListener('click', (e) => {
+        if (e.target === helpModal) closeHelp();
+      });
+      if (!sessionStorage.getItem('sr_help_seen')) {
+        sessionStorage.setItem('sr_help_seen', '1');
+        setTimeout(openHelp, 450);
+      }
+
+      const ACTION_LABELS = {
+        power: '+ Мощность',
+        cable: '+ Кабель',
+        replace: 'Замена узла',
+        cooling: 'Охлаждение'
+      };
+
+      document.getElementById('task-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rackId = document.getElementById('task-rack').value;
+        const type = document.getElementById('task-type').value;
+        const priority = document.getElementById('task-priority').value;
+        const input = document.getElementById('task-command');
+        const command = input.value.trim();
+        if (!command) return;
+
+        const rack = RACKS_CONFIG.find((r) => r.id === rackId);
+        const warnings = auditRackForOrder(rack, type, command);
+        const warnBox = document.getElementById('task-audit-warning');
+        if (warnings.length) {
+          warnBox.textContent = 'Проверка лимитов: ' + warnings.join(' ');
+          warnBox.classList.remove('hidden');
+        } else {
+          warnBox.classList.add('hidden');
+        }
+
+        workOrders.push({
+          id: 'wo-' + Date.now(),
+          rackId,
+          type,
+          actionLabel: ACTION_LABELS[type] || 'Задача',
+          priority,
+          command,
+          warnings,
+          done: false
+        });
+
+        input.value = '';
+        renderTasksList();
+        updateRackTaskVisuals();
+        const idx = RACKS_CONFIG.findIndex((r) => r.id === rackId);
+        if (idx >= 0) focusRack(idx, false);
+        showToast(`Наряд выдан на ${rack ? rack.name : rackId}`);
+      });
+
+      renderTasksList();
+      updateRackTaskVisuals();
+
+      document.getElementById('btn-overview').addEventListener('click', focusOverview);
+      document.getElementById('btn-rack-1').addEventListener('click', () => focusRack(0, false));
+      document.getElementById('btn-rack-2').addEventListener('click', () => focusRack(1, false));
+      document.getElementById('btn-rack-3').addEventListener('click', () => focusRack(2, false));
+
+      document.getElementById('btn-flip-side').addEventListener('click', () => {
+        desiredSpherical.theta = Math.abs(desiredSpherical.theta - Math.PI) < 0.4 ? 0 : Math.PI;
+        showToast('Переключение фронт / кабели сзади');
+      });
+
+      document.getElementById('btn-focus-rear').addEventListener('click', () => {
+        if (!selectedRack) return;
+        const idx = RACKS_CONFIG.findIndex((r) => r.id === selectedRack.id);
+        focusRack(idx, true);
+      });
+
+      document.getElementById('btn-repair-unit').addEventListener('click', () => {
+        if (!selectedUnit) return;
+        selectedUnit.fault = false;
+        selectedUnit.temp = 42;
+        selectedUnit.rpm = 8400;
+        selectedUnit.load = 64;
+        selectedUnit.powerKw = 1.4;
+        const meshObj = unitMeshes.find((m) => m.userData.unit.id === selectedUnit.id);
+        if (meshObj) {
+          const base = TYPE_COLORS[selectedUnit.type];
+          meshObj.material.color.setHex(base);
+          meshObj.material.emissive.setHex(base);
+          meshObj.material.emissiveIntensity = 0.08;
+        }
+        updateSummaryMetrics();
+        openInspector(selectedUnit, selectedRack);
+        showToast(`${selectedUnit.name} восстановлен`);
+      });
+
+      document.getElementById('btn-toggle-fault').addEventListener('click', () => {
+        const targetUnit = RACKS_CONFIG[1].units[2];
+        targetUnit.fault = !targetUnit.fault;
+        targetUnit.temp = targetUnit.fault ? 88 : 42;
+        targetUnit.rpm = targetUnit.fault ? 0 : 8400;
+        targetUnit.load = targetUnit.fault ? 0 : 64;
+        targetUnit.powerKw = targetUnit.fault ? 0.2 : 0.9;
+        const meshObj = unitMeshes.find((m) => m.userData.unit.id === targetUnit.id);
+        if (meshObj) {
+          const hex = targetUnit.fault ? TYPE_COLORS.fault : TYPE_COLORS[targetUnit.type];
+          meshObj.material.color.setHex(hex);
+          meshObj.material.emissive.setHex(targetUnit.fault ? 0xff3b30 : hex);
+          meshObj.material.emissiveIntensity = targetUnit.fault ? 0.55 : 0.08;
+        }
+        updateSummaryMetrics();
+        if (selectedUnit && selectedUnit.id === targetUnit.id) {
+          openInspector(targetUnit, RACKS_CONFIG[1]);
+        }
+        showToast(targetUnit.fault ? 'Сбой активирован в Rack-02' : 'Сбой снят');
+      });
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast-msg');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      // --- 6. Анимационный цикл ---
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        const elapsed = clock.getElapsedTime();
+
+        const moveSpeed = 5.5 * dt;
+        const forwardVec = new THREE.Vector3(-Math.sin(spherical.theta), 0, -Math.cos(spherical.theta));
+        const rightVec = new THREE.Vector3(Math.cos(spherical.theta), 0, -Math.sin(spherical.theta));
+
+        if (keysPressed.has('w') || keysPressed.has('arrowup') || moveState.forward) {
+          desiredTarget.addScaledVector(forwardVec, moveSpeed);
+        }
+        if (keysPressed.has('s') || keysPressed.has('arrowdown') || moveState.backward) {
+          desiredTarget.addScaledVector(forwardVec, -moveSpeed);
+        }
+        if (keysPressed.has('a') || keysPressed.has('arrowleft') || moveState.left) {
+          desiredTarget.addScaledVector(rightVec, -moveSpeed);
+        }
+        if (keysPressed.has('d') || keysPressed.has('arrowright') || moveState.right) {
+          desiredTarget.addScaledVector(rightVec, moveSpeed);
+        }
+
+        desiredTarget.x = Math.max(-7, Math.min(7, desiredTarget.x));
+        desiredTarget.z = Math.max(-5, Math.min(5, desiredTarget.z));
+
+        targetPos.lerp(desiredTarget, 0.09);
+        spherical.radius += (desiredSpherical.radius - spherical.radius) * 0.09;
+        spherical.theta += (desiredSpherical.theta - spherical.theta) * 0.09;
+        spherical.phi += (desiredSpherical.phi - spherical.phi) * 0.09;
+        syncCameraInstant();
+
+        fans.forEach(({ pivot, unit }) => {
+          if (!unit.fault && unit.rpm > 0) {
+            pivot.rotation.z += dt * (unit.rpm / 650);
+          }
+        });
+
+        // Движение световых импульсов по оптоволокну
+        fiberPulses.forEach(({ mesh, curve, offset, unit }) => {
+          const t = (elapsed * 0.42 + offset) % 1;
+          mesh.position.copy(curve.getPointAt(t));
+          mesh.visible = !unit.fault;
+        });
+
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6.5);
+        faultGlowLight.intensity = 1.0 + pulse * 1.9;
+        faultMeshes.forEach(({ mesh, unit }) => {
+          if (unit.fault) {
+            mesh.material.emissiveIntensity = 0.3 + pulse * 0.55;
+          }
+        });
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate();
+    })();
+  </script>
+</body>
+</html>
